@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+FROM nginx:1.27-alpine
+# API_UPSTREAM / COMPARE_UPSTREAM are substituted into the template at start.
+ENV API_UPSTREAM=http://backend:8000 \
+    COMPARE_UPSTREAM=http://test_cycle_comparison:8000 \
+    NGINX_ENVSUBST_FILTER=_UPSTREAM$
+COPY security-headers.conf /etc/nginx/security-headers.conf
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
