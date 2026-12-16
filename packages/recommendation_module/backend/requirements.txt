@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+requests
+httpx
+docker
+python-dotenv
+pydantic
+groq
+chromadb
+fastembed
+pypdf
+supabase
+pyjwt>=2.8
+requests

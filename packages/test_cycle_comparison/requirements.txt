@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+httpx
+python-dotenv
+pydantic
+supabase
+groq
+
+pyjwt>=2.8
