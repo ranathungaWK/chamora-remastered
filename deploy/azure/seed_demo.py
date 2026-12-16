@@ -31,7 +31,7 @@ if status >= 300:
     sys.exit(f"login failed: {status} {data}")
 token = data["access_token"]
 
-_, apps = call("GET", "/application/", token=token)
+_, apps = call("GET", "/application/me", token=token)
 if any(a["name"] == "ShopLab" for a in apps or []):
     print("ShopLab already registered")
     sys.exit(0)
