@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopLab · Chaos panel</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&display=swap">
+<style>
+  :root { --ink:#14181f; --muted:#5b6472; --line:#e3e6ea; --bg:#f7f8fa; --accent:#2456d6; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 "Google Sans Flex", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:16px 32px; background:#fff; border-bottom:1px solid var(--line); }
+  main { max-width:1040px; margin:0 auto; padding:32px; }
+  h1 { font-size:28px; margin:0 0 4px; letter-spacing:-.02em; }
+  p.lead { color:var(--muted); margin:0 0 24px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input { width:100%; height:40px; border:1px solid var(--line); border-radius:6px; padding:0 10px; font:inherit; }
+  .token { max-width:360px; margin-bottom:24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:20px; display:grid; gap:12px; }
+  .card h2 { font-size:18px; margin:0; display:flex; justify-content:space-between; }
+  .pill { font-size:13px; font-weight:500; color:var(--muted); }
+  .pill.on { color:var(--bad); }
+  .row { display:flex; gap:8px; }
+  button { flex:1; height:44px; border:1px solid var(--line); border-radius:6px; background:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:focus-visible, input:focus-visible { outline:3px solid #a9c1ff; outline-offset:2px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px; }
+  .presets button { flex:0 0 auto; padding:0 16px; }
+  #status { min-height:24px; color:var(--muted); margin-top:16px; }
+</style>
+</head>
+<body>
+<header><b>ShopLab · Chaos panel</b><a href="/">Back to shop</a></header>
+<main>
+  <h1>Inject faults</h1>
+  <p class="lead">Change how each service behaves, then watch Chamora flag it within a minute or two.</p>
+  <div class="token"><label for="token">Chaos token</label><input id="token" type="password" autocomplete="off"></div>
+  <div class="presets" aria-label="Scenarios">
+    <button data-preset="leak">Memory leak in checkout</button>
+    <button data-preset="slow">Slow payments (1.5 s)</button>
+    <button data-preset="errors">Catalog errors (30%)</button>
+    <button data-preset="cpu">CPU spike in storefront</button>
+    <button data-preset="reset">Reset everything</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p id="status" role="status"></p>
+</main>
+<script>
+const SVC = ['storefront','catalog','checkout','payments'];
+const grid = document.getElementById('grid'), status = document.getElementById('status'), tok = document.getElementById('token');
+tok.value = sessionStorage.getItem('chaosToken') || '';
+tok.oninput = () => sessionStorage.setItem('chaosToken', tok.value);
+const F = [['memory_leak_mb_per_s','Leak (MB/s)'],['cpu_burn','CPU burn (0–1)'],['latency_ms','Added latency (ms)'],['error_rate','Error rate (0–1)']];
+function card(s) {
+  const c = document.createElement('section'); c.className = 'card'; c.id = 'c-' + s.service;
+  const h = document.createElement('h2'); h.textContent = s.service;
+  const pill = document.createElement('span'); pill.className = 'pill'; h.append(pill); c.append(h);
+  if (s.unreachable) { pill.textContent = 'unreachable'; pill.classList.add('on'); grid.append(c); return; }
+  const active = s.memory_leak_mb_per_s || s.cpu_burn || s.latency_ms || s.error_rate;
+  pill.textContent = active ? `faulty · ${s.leaked_mb} MB leaked` : `healthy · ${s.leaked_mb} MB leaked`;
+  pill.classList.toggle('on', !!active);
+  for (const [k, l] of F) {
+    const w = document.createElement('div'), lab = document.createElement('label'), i = document.createElement('input');
+    i.id = `${s.service}-${k}`; lab.htmlFor = i.id; lab.textContent = l; i.type = 'number'; i.step = 'any'; i.min = 0; i.value = s[k]; i.name = k;
+    w.append(lab, i); c.append(w);
+  }
+  const row = document.createElement('div'); row.className = 'row';
+  const apply = document.createElement('button'); apply.className = 'primary'; apply.textContent = 'Apply';
+  apply.onclick = () => send(s.service, Object.fromEntries(F.map(([k]) => [k, Number(c.querySelector(`[name=${k}]`).value) || 0])));
+  const reset = document.createElement('button'); reset.textContent = 'Reset';
+  reset.onclick = () => send(s.service, {reset:true});
+  row.append(apply, reset); c.append(row); grid.append(c);
+}
+async function refresh() {
+  const r = await fetch('/api/chaos'); const all = await r.json();
+  if (document.activeElement && document.activeElement.closest('.card')) return;
+  grid.textContent = ''; all.forEach(card);
+}
+async function send(service, body) {
+  const r = await fetch('/api/chaos/' + service, { method:'PUT', headers:{'content-type':'application/json','x-chaos-token':tok.value}, body: JSON.stringify(body) });
+  status.textContent = r.status === 401 ? 'Wrong or missing chaos token.' : r.ok ? `Updated ${service}.` : `Could not update ${service} (${r.status}).`;
+  grid.textContent = ''; refresh();
+}
+const P = {
+  leak: ['checkout', {memory_leak_mb_per_s:4, latency_ms:300}],
+  slow: ['payments', {latency_ms:1500}],
+  errors: ['catalog', {error_rate:0.3}],
+  cpu: ['storefront', {cpu_burn:0.9}],
+};
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = async () => {
+  const p = b.dataset.preset;
+  if (p === 'reset') { for (const s of SVC) await send(s, {reset:true}); return; }
+  send(...P[p]);
+});
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

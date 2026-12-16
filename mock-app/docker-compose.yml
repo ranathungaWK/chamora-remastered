@@ -1,0 +1,44 @@
+# ShopLab: the mock application Chamora monitors.
+# Joins the shared "chamora-net" network so the monitoring stack can reach it:
+#   docker network create chamora-net   (once)
+#   docker compose -f mock-app/docker-compose.yml up -d --build
+x-shop: &shop
+  build: ./shoplab
+  image: shoplab:latest
+  restart: unless-stopped
+  mem_limit: 1536m
+  environment: &env
+    CHAOS_TOKEN: ${CHAOS_TOKEN:-}
+    LEAK_CAP_MB: ${LEAK_CAP_MB:-900}
+
+services:
+  shop-storefront:
+    <<: *shop
+    environment: { <<: *env, ROLE: storefront }
+    ports:
+      - "${SHOPLAB_PORT:-8090}:8000"
+  shop-catalog:
+    <<: *shop
+    environment: { <<: *env, ROLE: catalog }
+  shop-checkout:
+    <<: *shop
+    environment: { <<: *env, ROLE: checkout }
+  shop-payments:
+    <<: *shop
+    environment: { <<: *env, ROLE: payments }
+  shop-loadgen:
+    image: shoplab:latest
+    restart: unless-stopped
+    command: ["python", "/loadgen/loadgen.py"]
+    volumes:
+      - ./loadgen:/loadgen:ro
+    environment:
+      RPS: ${SHOPLAB_RPS:-4}
+    depends_on: [shop-storefront]
+    healthcheck:
+      disable: true
+
+networks:
+  default:
+    name: chamora-net
+    external: true
