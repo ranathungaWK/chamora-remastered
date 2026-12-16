@@ -22,7 +22,7 @@ logger = logging.getLogger("CHAMORA")
 # at import time, so a misconfigured deployment fails fast and loudly.
 from api.v1.api_router import v1_router  # noqa: E402
 from db.connection import dispose_engine, engine, warm_pool  # noqa: E402
-from db.init_db import ensure_indexes, ensure_ml_inference_need_column  # noqa: E402
+from db.init_db import ensure_indexes, ensure_ml_inference_need_column, init_models  # noqa: E402
 from metrics_retriever.router import manager as retriever_manager  # noqa: E402
 from metrics_retriever.router import router as retriever_router  # noqa: E402
 
@@ -32,6 +32,9 @@ IS_PRODUCTION = os.getenv("APP_ENV", "development").lower() == "production"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing Chamora...")
+    # Create any missing tables first (a fresh database has none), then apply
+    # the idempotent column and index updates for older databases.
+    await init_models()
     await ensure_ml_inference_need_column()
     await ensure_indexes()
     # Pre-warm the DB connection pool so first login is fast
