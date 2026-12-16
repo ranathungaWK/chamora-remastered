@@ -73,6 +73,7 @@ services:
     profiles: [debug]
 
   backend:
+    restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -88,7 +89,11 @@ services:
       postgres: { condition: service_healthy }
 
   # Internal services: nothing but Caddy is published on the VM.
+  # Restart policies so a plain VM start brings the whole stack back.
+  zookeeper:
+    restart: unless-stopped
   kafka:
+    restart: unless-stopped
     ports: !reset []
   test_cycle_comparison:
     ports: !reset []
