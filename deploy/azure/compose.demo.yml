@@ -1,0 +1,106 @@
+# Demo overlay for a single VM. Used together with the engine compose file:
+#   docker compose -f docker-compose.yml -f deploy/azure/compose.demo.yml up -d --build
+# Adds a self-hosted database (Postgres + PostgREST + supabase-lite), puts
+# everything on the shared chamora-net network, and fronts it with Caddy (HTTPS).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: chamora_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chamora
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: chamora
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chamora -d chamora"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [anomaly_detection]
+
+  postgrest:
+    image: postgrest/postgrest:v12.2.3
+    container_name: chamora_postgrest
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://chamora:${POSTGRES_PASSWORD}@postgres:5432/chamora
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: chamora
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [anomaly_detection]
+
+  supabase-lite:
+    build: ./deploy/supabase-lite
+    container_name: chamora_supabase_lite
+    restart: unless-stopped
+    environment:
+      SUPABASE_KEY: ${SUPABASE_KEY}
+      POSTGREST_URL: http://postgrest:3000
+    volumes:
+      - objects:/data
+    depends_on: [postgrest]
+    networks: [anomaly_detection]
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: chamora_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CHAMORA_HOST: ${CHAMORA_HOST:?set CHAMORA_HOST in .env}
+      SHOPLAB_HOST: ${SHOPLAB_HOST:?set SHOPLAB_HOST in .env}
+    volumes:
+      - ./deploy/azure/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [frontend]
+    networks: [anomaly_detection]
+
+  # The API already runs the metrics retriever, RCA, chatbot and dashboard
+  # in-process, so their standalone containers are left out of the demo (a
+  # second retriever would scrape every target twice). Kafka UI is for debugging.
+  metrics_retriever:
+    profiles: [standalone]
+  recommendation-module:
+    profiles: [standalone]
+  rca_engine:
+    profiles: [standalone]
+  kafka_ui:
+    profiles: [debug]
+
+  backend:
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - APP_ENV=production
+      - TRUST_PROXY_HEADERS=true
+    mem_limit: 4g
+    ports: !reset []
+  feature_builder:
+    depends_on: !override [kafka]
+  rule_engine:
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Internal services: nothing but Caddy is published on the VM.
+  kafka:
+    ports: !reset []
+  test_cycle_comparison:
+    ports: !reset []
+  frontend:
+    ports: !reset []
+
+networks:
+  anomaly_detection:
+    name: chamora-net
+    external: true
+
+volumes:
+  pgdata:
+  objects:
+  caddy_data:

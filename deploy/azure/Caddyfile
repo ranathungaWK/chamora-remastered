@@ -1,0 +1,9 @@
+{$CHAMORA_HOST} {
+	encode zstd gzip
+	reverse_proxy frontend:8080
+}
+
+{$SHOPLAB_HOST} {
+	encode zstd gzip
+	reverse_proxy shop-storefront:8000
+}
