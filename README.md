@@ -17,7 +17,11 @@
 | **Monitoring environment** | [`monitoring/`](monitoring/) | cAdvisor, node-exporter and blackbox-exporter, scraped by VictoriaMetrics; this is where Chamora reads metrics from |
 | **Mock application** | [`mock-app/`](mock-app/) | ShopLab, a four-service shop with a chaos panel to inject memory leaks, CPU spikes, latency and errors, plus steady background traffic |
 
-A single-VM demo deployment (Azure) lives in [`deploy/azure/`](deploy/azure/).
+### Deployed demo
+
+All three components run together on one Azure VM (`Standard_B4ms`, `indiasouthcentral`)
+with HTTPS, a self-hosted database and automatic restarts. Steps, costs, stop/start
+commands and the problems met along the way are in [`deploy/azure/README.md`](deploy/azure/README.md).
 
 ### Run everything locally
 
