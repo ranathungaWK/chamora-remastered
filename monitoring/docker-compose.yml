@@ -1,0 +1,69 @@
+# Monitoring environment: collects the metrics Chamora analyses.
+#   cAdvisor        -> container_* series, labelled by compose service name
+#   node-exporter   -> node_* host series
+#   blackbox        -> probe_success / probe_duration_seconds, one job per target
+#   VictoriaMetrics -> scrapes all of the above and serves PromQL on :8428
+# Joins the shared "chamora-net" network:
+#   docker network create chamora-net   (once)
+#   docker compose -f monitoring/docker-compose.yml up -d
+services:
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.106.1
+    container_name: victoriametrics
+    restart: unless-stopped
+    command:
+      - -retentionPeriod=15d
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -promscrape.config.strictParse=false
+      - -httpListenAddr=:8428
+    volumes:
+      - ./scrape.yml:/etc/vm/scrape.yml:ro
+      - vmdata:/victoria-metrics-data
+    ports:
+      - "127.0.0.1:${VM_PORT:-8428}:8428"
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=5s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project
+      - --disable_metrics=percpu,sched,tcp,udp,disk,diskIO,hugetlb,referenced_memory,cpu_topology,resctrl
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    devices:
+      - /dev/kmsg
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter
+    restart: unless-stopped
+    pid: host
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /:/host:ro
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: blackbox
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./blackbox.yml:/etc/blackbox/blackbox.yml:ro
+
+volumes:
+  vmdata:
+
+networks:
+  default:
+    name: chamora-net
+    external: true

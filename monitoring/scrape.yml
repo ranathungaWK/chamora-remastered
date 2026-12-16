@@ -1,0 +1,44 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # One blackbox job per probed target. Chamora reads probe_success and
+  # probe_duration_seconds with job="<target name>", so the job name here is
+  # what you enter as the endpoint's "probe name" in Chamora.
+  - job_name: shoplab-storefront
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs: [{ targets: ["http://shop-storefront:8000/health"] }]
+    relabel_configs: &bb
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: shoplab-catalog
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs: [{ targets: ["http://shop-catalog:8000/health"] }]
+    relabel_configs: *bb
+
+  - job_name: shoplab-checkout
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs: [{ targets: ["http://shop-checkout:8000/health"] }]
+    relabel_configs: *bb
+
+  - job_name: shoplab-payments
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs: [{ targets: ["http://shop-payments:8000/health"] }]
+    relabel_configs: *bb
